@@ -222,6 +222,15 @@
   .th-table th, .th-table td{ padding:5px 6px; border-bottom:1px solid var(--line); text-align:right; }
   .th-table th:first-child, .th-table td:first-child{ text-align:left; }
   .th-table-wrap{ max-height:260px; overflow:auto; }
+  .sh-day{ font-size:12px; color:var(--text-dim); margin:12px 0 4px; font-weight:600; }
+  .sh-row{ display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
+  .sh-time{ font-family:'Space Grotesk', sans-serif; color:var(--text-dim); min-width:62px; font-size:13px; }
+  .sh-name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sh-badge{ border-radius:6px; padding:1px 7px; font-size:12px; font-weight:600; border:1px solid var(--line); }
+  .sh-badge.on{ background:var(--accent-dim); color:var(--text); border-color:var(--accent); }
+  .sh-src{ font-size:12.5px; color:var(--text-dim); text-align:right; flex:0 0 40%; }
+  .sh-badge{ flex:0 0 auto; min-width:38px; text-align:center; }
+  .sh-sum{ display:flex; gap:8px; flex-wrap:wrap; font-size:12.5px; color:var(--text-dim); margin:4px 0 2px; }
   .ac-indoor.clickable{ cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
 
   /* device detail modal specific */
@@ -734,7 +743,10 @@ const SUPABASE_URL = 'https://swrijpkkufarddsyqhrh.supabase.co';
 //
 // v1.45 — 📈 ປະຫວັດອຸນຫະພູມ/ຄວາມຊຸ່ມ: ເລືອກຊ່ວງ 1ຊມ–30ມື້ ແລະ ລາຍນາທີ/ຊົ່ວໂມງ/ວັນ, 2 ກຣາບແຍກ
 //         + ຕາຕະລາງ. ເຂົ້າຈາກໜ້າແອ (ກົດ "ໃນຫ້ອງ xx°C 📈" / "📈 ປະຫວັດ") ຫຼື ກົດເຊັນເຊີໂດຍກົງ
-const APP_VERSION = 'v1.45';
+//
+// v1.46 — 📜 ປະຫວັດແຕ່ລະປຸ່ມ/ສະວິດ: ເປີດ/ປິດ ເມື່ອໃດ + ທີ່ມາ (📱 ແອັບ+ຊື່ຜູ້ກົດ / ⏰ ກົດອັດຕະໂນມັດ /
+//         🖐 ສະວິດແທ້ ຫຼື Smart Life). ກອງຕາມປຸ່ມ ແລະ ຊ່ວງ 24ຊມ/7ມື້/30ມື້
+const APP_VERSION = 'v1.46';
 (function setVersionTags(){
   const tag1 = document.getElementById('appVersionTag'); if (tag1) tag1.textContent = APP_VERSION;
   const tag2 = document.getElementById('appVersionTag2'); if (tag2) tag2.textContent = APP_VERSION;
@@ -1716,6 +1728,7 @@ function switchDetailHtml(dev){
   const footer = `<div class="modal-actions"><button class="btn" id="closeDetailBtn">ປິດ</button></div>`;
   // v1.38: footer ສຳລັບສະວິດ/ໄຟ ທີ່ຕັ້ງເວລາໄດ້ — ມີປຸ່ມ "⏰ ຕັ້ງເວລາ" ເພີ່ມ (ບໍ່ໃຊ້ກັບປະຕູ 4-ຊ່ອງ)
   const footerWithSchedule = `<div class="modal-actions">
+      <button class="btn" id="switchHistoryBtn">📜 ປະຫວັດ</button>
       <button class="btn" id="deviceScheduleBtn">⏰ ຕັ້ງເວລາ</button>
       <button class="btn" id="closeDetailBtn">ປິດ</button>
     </div>`;
@@ -1765,6 +1778,8 @@ function wireSwitchDetail(dev){
   // v1.38: ປຸ່ມ "⏰ ຕັ້ງເວລາ" — ພາໄປໜ້າ "ຕັ້ງກົດ" ແຕ່ກອງໃຫ້ເຫັນສະເພາະອຸປະກອນນີ້
   const schedBtn = modal.querySelector('#deviceScheduleBtn');
   if (schedBtn) schedBtn.addEventListener('click', () => goToRulesPage(dev.id));
+  const histBtn = modal.querySelector('#switchHistoryBtn');
+  if (histBtn) histBtn.addEventListener('click', () => openSwitchHistory(dev));
 
   // v1.27: ອັບເດດໜ້ານີ້ແບບທັນທີ ເມື່ອມີຄົນກົດສະວິດດ້ວຍມືຢູ່ຝາ ຫຼື ສັ່ງຈາກແອັບອື່ນ
   // ແກ້ສະເພາະ element ທີ່ຕ້ອງປ່ຽນ ບໍ່ໄດ້ສ້າງໜ້າໃໝ່ທັງໝົດ ເພື່ອບໍ່ໃຫ້ຈໍກະພິບ
@@ -2915,6 +2930,162 @@ function openThHistory(sensorDev, backToTuyaId){
   }
   load();
 }
+// =====================================================================
+// v1.46: ປະຫວັດແຕ່ລະປຸ່ມ/ສະວິດ — ເປີດ/ປິດ ເມື່ອໃດ ແລະ ດ້ວຍວິທີໃດ
+//   ແຫຼ່ງ: iot_device_status_log (Bridge ບັນທຶກທຸກຄັ້ງທີ່ສະຖານະປ່ຽນ, ບໍ່ວ່າຈະປ່ຽນດ້ວຍວິທີໃດ)
+//   ແຍກທີ່ມາ: ຖ້າມີຄຳສັ່ງໃນ device_command_queue (ຄຳສັ່ງຈາກລະບົບເຮົາ) ກົງ code/ຄ່າ ພາຍໃນ ~20 ວິ
+//     ກ່ອນໜ້າ → ມາຈາກລະບົບເຮົາ; ຈັບຄູ່ກັບ smart_home_activity_log ເພື່ອຮູ້ວ່າ ໃຜກົດ ຫຼື ກົດອັດຕະໂນມັດໃດ
+//     ບໍ່ມີຄຳສັ່ງ → ກົດທີ່ສະວິດແທ້ ຫຼື ສັ່ງຈາກແອັບ Smart Life (ລວມຕັ້ງເວລາໃນ Smart Life)
+//     ສອງອັນນີ້ລະບົບແຍກກັນບໍ່ໄດ້ ເພາະບໍ່ໄດ້ຜ່ານລະບົບເຮົາທັງຄູ່
+// =====================================================================
+async function fetchPaged(build, maxRows){
+  const rows = [];
+  for (let off = 0; off < (maxRows || 20000); off += 1000){
+    const { data, error } = await build().range(off, off + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows;
+}
+const AUTO_USER_NAME = '⏰ ອັດຕະໂນມັດ';
+function classifySwitchEvents(dev, logs, cmds, acts){
+  const isSw = (k) => /^switch(_\d+)?$/.test(k);
+  const out = [];
+  for (const l of logs){
+    const p = l.previous_state, n = l.new_state;
+    if (!p || !n) continue;
+    const t = Date.parse(l.created_at);
+    for (const code of Object.keys(n).filter(isSw)){
+      if (typeof n[code] !== 'boolean' || p[code] === n[code]) continue;
+      const cmd = cmds.find(c => c.ms <= t + 3000 && c.ms >= t - 20000 &&
+        c.codes.some(x => x.code === code && (x.value === n[code] || x.value === String(n[code]))));
+      let src;
+      if (cmd){
+        const near = acts.filter(a => Math.abs(a.ms - cmd.ms) <= 25000);
+        // ຂ້າມລາຍການຈັດການກົດ/ຊື່ (ເຊັ່ນ "ປິດກົດ ຕາຕະລາງເວລາ — <ຊື່ອຸປະກອນ>") ເອົາສະເພາະການກົດປຸ່ມແທ້
+        const user = near.find(a => a.user_name !== AUTO_USER_NAME && (a.action || '').includes(dev.name) &&
+          !/^(ເປີດໃຊ້ກົດ|ປິດກົດ|ແກ້ໄຂກົດ|ລຶບກົດ|ສ້າງກົດ|ປ່ຽນຊື່)/.test(a.action || ''));
+        const auto = near.find(a => a.user_name === AUTO_USER_NAME);
+        if (cmd.pulse) src = { kind:'app', who: user ? user.user_name : null };
+        else if (user) src = { kind:'app', who: user.user_name };
+        else if (auto) src = { kind:'auto', who: (auto.action || '').replace(/^.*?ກົດ\s*"/, '').replace(/".*$/, '') };
+        else src = { kind:'app', who: null };
+      } else {
+        src = { kind:'manual' };
+      }
+      out.push({ ms: t, code, on: n[code], src });
+    }
+  }
+  return out.sort((a, b) => b.ms - a.ms);
+}
+function switchHistorySrcText(src){
+  if (src.kind === 'app') return '📱 ແອັບ' + (src.who ? ' · ' + src.who : '');
+  if (src.kind === 'auto') return '⏰ ' + (src.who || 'ກົດອັດຕະໂນມັດ');
+  return '🖐 ສະວິດ / Smart Life';
+}
+
+function openSwitchHistory(dev){
+  if (activeGateStopTick){ activeGateStopTick(); activeGateStopTick = null; }
+  activeDetailDeviceId = dev.id;
+  activeDetailLiveUpdate = () => {};       // ບໍ່ແຕ້ມໜ້າສະວິດທັບໜ້ານີ້
+  activeGateSensorRefresh = null;
+  document.getElementById('deviceOverlay').classList.add('show');
+  const modal = document.getElementById('deviceModal');
+  const switches = primarySwitches(dev);
+  const label = (code) => switchLabel(dev, code, switches.length === 1 ? 'ສະວິດ' : 'ດອກ ' + (switches.indexOf(code) + 1));
+  const RANGES = [{ k:'24h', l:'24 ຊມ', ms:86400e3 }, { k:'7d', l:'7 ມື້', ms:7*86400e3 }, { k:'30d', l:'30 ມື້', ms:30*86400e3 }];
+  let range = RANGES[0], only = 'all', events = [];
+  const myOpen = Symbol();
+  modal._shOpen = myOpen;
+
+  modal.innerHTML = `
+    <div class="detail-head">
+      <div class="device-ic">📜</div>
+      <div>
+        <h2 style="margin:0;">ປະຫວັດ ${escapeHtml(dev.name)}</h2>
+        <div class="modal-sub" style="margin:2px 0 0;">ເປີດ/ປິດ ເມື່ອໃດ ແລະ ດ້ວຍວິທີໃດ</div>
+      </div>
+    </div>
+    <div class="th-chips" id="shRanges">${RANGES.map(r => `<button class="th-chip" data-range="${r.k}">${r.l}</button>`).join('')}</div>
+    <div class="th-chips" id="shSw">${switches.length > 1 ? [`<button class="th-chip" data-sw="all">ທຸກປຸ່ມ</button>`]
+        .concat(switches.map(c => `<button class="th-chip" data-sw="${c}">${escapeHtml(label(c))}</button>`)).join('') : ''}</div>
+    <div id="shBody"><div class="hint">ກຳລັງໂຫຼດ...</div></div>
+    <div class="hint" style="text-align:left;">
+      📱 ແອັບ = ສັ່ງຈາກແອັບນີ້ (ບອກຊື່ຜູ້ກົດ) · ⏰ = ກົດອັດຕະໂນມັດຂອງແອັບນີ້<br>
+      🖐 = ກົດທີ່ສະວິດແທ້ ຫຼື ສັ່ງຈາກແອັບ Smart Life / ຕັ້ງເວລາໃນ Smart Life (ລະບົບແຍກ 2 ອັນນີ້ອອກຈາກກັນບໍ່ໄດ້)
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="shBackBtn">← ກັບ</button>
+      <button class="btn" id="closeDetailBtn">ປິດ</button>
+    </div>`;
+  modal.querySelector('#closeDetailBtn').addEventListener('click', closeDeviceDetail);
+  modal.querySelector('#shBackBtn').addEventListener('click', () => openDeviceDetail(dev.tuya_device_id));
+  modal.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { range = RANGES.find(r => r.k === b.dataset.range); load(); }));
+  modal.querySelectorAll('[data-sw]').forEach(b => b.addEventListener('click', () => { only = b.dataset.sw; paint(); }));
+
+  function chips(){
+    modal.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('active', b.dataset.range === range.k));
+    modal.querySelectorAll('[data-sw]').forEach(b => b.classList.toggle('active', b.dataset.sw === only));
+  }
+  const stale = () => modal._shOpen !== myOpen || activeDetailDeviceId !== dev.id;
+
+  async function load(){
+    chips();
+    const body = modal.querySelector('#shBody');
+    body.innerHTML = '<div class="hint">ກຳລັງໂຫຼດ...</div>';
+    const token = Symbol(); modal._shLoad = token;
+    try{
+      const fromIso = new Date(Date.now() - range.ms).toISOString();
+      const fromCmdIso = new Date(Date.now() - range.ms - 60e3).toISOString();
+      const [logs, cmdRows, actRows] = await Promise.all([
+        fetchPaged(() => sb.from('iot_device_status_log').select('previous_state,new_state,created_at')
+          .eq('device_id', dev.id).gte('created_at', fromIso).order('created_at', { ascending:true })),
+        fetchPaged(() => sb.from('device_command_queue').select('commands,kind,status,created_at')
+          .eq('device_id', dev.tuya_device_id).gte('created_at', fromCmdIso).order('created_at', { ascending:true })),
+        fetchPaged(() => sb.from('smart_home_activity_log').select('user_name,action,created_at')
+          .gte('created_at', fromCmdIso).order('created_at', { ascending:true })),
+      ]);
+      if (stale() || modal._shLoad !== token) return;
+      const cmds = cmdRows.filter(c => c.status !== 'failed' && c.status !== 'expired').map(c => ({
+        ms: Date.parse(c.created_at), pulse: c.kind === 'pulse',
+        codes: (Array.isArray(c.commands) ? c.commands : []).filter(x => x && x.code),
+      }));
+      const acts = actRows.map(a => ({ ms: Date.parse(a.created_at), user_name: a.user_name, action: a.action }));
+      events = classifySwitchEvents(dev, logs, cmds, acts);
+      paint();
+    }catch(e){
+      if (!stale()) body.innerHTML = `<div class="empty">ໂຫຼດລົ້ມເຫຼວ: ${escapeHtml(e.message || String(e))}</div>`;
+    }
+  }
+
+  function paint(){
+    chips();
+    const body = modal.querySelector('#shBody');
+    const list = events.filter(e => only === 'all' || e.code === only);
+    if (!list.length){ body.innerHTML = '<div class="empty"><b>ບໍ່ມີການເປີດ/ປິດ</b>ໃນຊ່ວງເວລານີ້</div>'; return; }
+    const cnt = { app:0, auto:0, manual:0 };
+    list.forEach(e => cnt[e.src.kind]++);
+    let html = `<div class="sh-sum"><span>ທັງໝົດ ${list.length} ຄັ້ງ</span><span>📱 ${cnt.app}</span><span>⏰ ${cnt.auto}</span><span>🖐 ${cnt.manual}</span></div>`;
+    let lastDay = '';
+    list.slice(0, 600).forEach(e => {
+      const day = thFmt(e.ms, 'date');
+      if (day !== lastDay){ html += `<div class="sh-day">${day}</div>`; lastDay = day; }
+      const d = new Date(e.ms + VTE_OFFSET_MS);
+      const sec = String(d.getUTCSeconds()).padStart(2, '0');
+      html += `<div class="sh-row">
+        <span class="sh-time">${thFmt(e.ms, false)}:${sec}</span>
+        <span class="sh-name">${escapeHtml(label(e.code))}</span>
+        <span class="sh-badge ${e.on ? 'on' : ''}">${e.on ? 'ເປີດ' : 'ປິດ'}</span>
+        <span class="sh-src">${escapeHtml(switchHistorySrcText(e.src))}</span>
+      </div>`;
+    });
+    if (list.length > 600) html += '<div class="hint">ສະແດງ 600 ລາຍການຫຼ້າສຸດ</div>';
+    body.innerHTML = html;
+  }
+  load();
+}
+
 function acRoomSensorDev(){
   return (STATE.devices || []).find(d => d.tuya_device_id === AC_ROOM_SENSOR_ID) || null;
 }
