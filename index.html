@@ -746,7 +746,9 @@ const SUPABASE_URL = 'https://swrijpkkufarddsyqhrh.supabase.co';
 //
 // v1.46 — 📜 ປະຫວັດແຕ່ລະປຸ່ມ/ສະວິດ: ເປີດ/ປິດ ເມື່ອໃດ + ທີ່ມາ (📱 ແອັບ+ຊື່ຜູ້ກົດ / ⏰ ກົດອັດຕະໂນມັດ /
 //         🖐 ສະວິດແທ້ ຫຼື Smart Life). ກອງຕາມປຸ່ມ ແລະ ຊ່ວງ 24ຊມ/7ມື້/30ມື້
-const APP_VERSION = 'v1.46';
+//
+// v1.47 — ຂໍ້ຄວາມ error ເປັນພາສາລາວ: 2001 (ອຸປະກອນອອບລາຍ), 2008, sign invalid, ຕິດຕໍ່ IP ບໍ່ໄດ້
+const APP_VERSION = 'v1.47';
 (function setVersionTags(){
   const tag1 = document.getElementById('appVersionTag'); if (tag1) tag1.textContent = APP_VERSION;
   const tag2 = document.getElementById('appVersionTag2'); if (tag2) tag2.textContent = APP_VERSION;
@@ -1193,11 +1195,34 @@ const STATE = {
   ruleDeviceFilter: null, // v1.38: device.id — ບໍ່ null = ໜ້າ "ຕັ້ງກົດ" ກອງເຫັນສະເພາະອຸປະກອນນີ້
 };
 
+// v1.47: ແປງຂໍ້ຄວາມ error ຂອງ Tuya/Bridge ທີ່ເປັນລະຫັດ ໃຫ້ເປັນພາສາລາວທີ່ເຂົ້າໃຈໄດ້
+const FRIENDLY_ERRORS = [
+  { re: /network error:\s*\(2001\)\s*2001|device is offline|\(2001\)/i,
+    text: 'ອຸປະກອນຫຼຸດການເຊື່ອມຕໍ່ (ອອບລາຍ) — ລອງກວດໄຟ ແລະ WiFi ຂອງອຸປະກອນ ຫຼື ຖອດປລັກແລ້ວສຽບຄືນ' },
+  { re: /network error:\s*\(2008\)\s*2008|\(2008\)/i,
+    text: 'ອຸປະກອນບໍ່ຮັບຄຳສັ່ງນີ້ (ລະຫັດ 2008)' },
+  { re: /sign invalid/i,
+    text: 'ຢືນຢັນຕົວກັບ Smart Life ບໍ່ຜ່ານຊົ່ວຄາວ — ລອງກົດໃໝ່ອີກຄັ້ງ' },
+  { re: /Unable to Connect|Device Unreachable/i,
+    text: 'ລະບົບໃນບ້ານຕິດຕໍ່ອຸປະກອນບໍ່ໄດ້ (IP ຂອງອຸປະກອນອາດປ່ຽນ ຫຼື ອຸປະກອນອອບລາຍ)' },
+];
+function friendlyErrorText(msg){
+  const m = String(msg ?? '');
+  for (const f of FRIENDLY_ERRORS){
+    if (f.re.test(m)){
+      // ຮັກສາຄຳນຳໜ້າ ເຊັ່ນ "ສັ່ງລົ້ມເຫຼວ: " ຖ້າມີ
+      const prefix = m.match(/^(ສັ່ງລົ້ມເຫຼວ|ສັ່ງບໍ່ສຳເລັດ)\s*:\s*/);
+      return (prefix ? prefix[0] : '') + f.text;
+    }
+  }
+  return m;
+}
 function toast(msg, isErr){
   const t = document.getElementById('toast');
-  t.textContent = msg;
+  t.textContent = isErr ? friendlyErrorText(msg) : msg;
   t.className = 'toast show' + (isErr ? ' err' : '');
-  setTimeout(()=>{ t.className='toast'; }, 3200);
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(()=>{ t.className='toast'; }, isErr ? 5000 : 3200); // error ໃຫ້ອ່ານທັນ
 }
 function deviceById(id){ return STATE.devices.find(d => d.id === id); }
 function deviceByTuyaId(tid){ return STATE.devices.find(d => d.tuya_device_id === tid); }
